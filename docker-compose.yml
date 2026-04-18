@@ -1,0 +1,121 @@
+# This compose file is intended for LOCAL DEVELOPMENT ONLY.
+# All secrets are read from a local .env file (see .env.example) and must
+# NOT be baked into production deployments. The bundled Keycloak realm at
+# keycloak-realm.json contains default demo users and is imported only
+# in this dev setup.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ssh-key-store-db
+    environment:
+      POSTGRES_DB: ${DB_NAME:-sshkeystore}
+      POSTGRES_USER: ${DB_USER:-app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required (see .env.example)}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-app}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ssh-key-store-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.1
+    container_name: ssh-key-store-keycloak
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?KEYCLOAK_ADMIN is required}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-sshkeystore}
+      KC_DB_USERNAME: ${DB_USER:-app}
+      KC_DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_PORT: "8080"
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_PORT: "8080"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_BACKCHANNEL: "false"
+    command: start-dev --import-realm
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak-realm.json:/opt/keycloak/data/import/realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ssh-key-store-network
+
+  app:
+    build: .
+    container_name: ssh-key-store-app
+    ports:
+      - "8081:8080"
+    environment:
+      ENV: ${APP_ENV:-development}
+      CONFIG_PATH: /app/config.json
+      SSH_KEY_STORE_DATABASE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      SSH_KEY_STORE_SERVER_PORT: 8080
+      SSH_KEY_STORE_DATABASE_HOST: postgres
+      SSH_KEY_STORE_DATABASE_PORT: 5432
+      SSH_KEY_STORE_DATABASE_NAME: ${DB_NAME:-sshkeystore}
+      SSH_KEY_STORE_DATABASE_USER: ${DB_USER:-app}
+      # Local dev: Postgres inside the compose network doesn't have TLS.
+      SSH_KEY_STORE_DATABASE_SSLMODE: disable
+      # Public URL — used for issuer validation (must match iss in JWT)
+      SSH_KEY_STORE_KEYCLOAK_URL: http://localhost:8080
+      SSH_KEY_STORE_KEYCLOAK_REALM: ssh-key-store
+      SSH_KEY_STORE_KEYCLOAK_CLIENT_ID: ssh-key-store
+      # Internal URL — used for JWKS fetching (Docker internal hostname)
+      SSH_KEY_STORE_KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/ssh-key-store/protocol/openid-connect/certs
+      # CORS for the local SPA. In production, set explicit trusted origins.
+      SSH_KEY_STORE_SECURITY_CORS_ALLOWED_ORIGINS: "http://localhost:4200,http://localhost:8081"
+      # Debug-errors is OFF by default. Set to "true" locally only when
+      # you need to see raw error text in 5xx JSON responses. NEVER set
+      # this in production — it leaks DB schema and stack information.
+      SSH_KEY_STORE_SECURITY_DEBUG_ERRORS: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - ssh-key-store-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ssh-key-store-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - app
+    networks:
+      - ssh-key-store-network
+    healthcheck:
+      # Use 127.0.0.1 explicitly — `localhost` resolves to ::1 first in the
+      # nginx:alpine image and the server only binds IPv4, so `wget localhost/`
+      # fails with "Connection refused" and marks the container as unhealthy.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_data:
+
+networks:
+  ssh-key-store-network:
+    driver: bridge

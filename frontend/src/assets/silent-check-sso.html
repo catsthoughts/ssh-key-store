@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+  <script>
+    // Keycloak silent check SSO callback
+    // This page is loaded in an iframe by the Keycloak adapter to check if the user is logged in
+    // It should call parent.postMessage with the authentication status
+    (function() {
+      const messageListener = function(event) {
+        if (event.origin !== window.location.origin) {
+          return;
+        }
+        if (event.data.type === 'keycloak-sso-callback') {
+          window.parent.postMessage(event.data, window.location.origin);
+        }
+      };
+      window.addEventListener('message', messageListener, false);
+      // Notify parent that we're ready
+      window.parent.postMessage({ type: 'keycloak-sso-ready' }, window.location.origin);
+    })();
+  </script>
+</head>
+<body></body>
+</html>

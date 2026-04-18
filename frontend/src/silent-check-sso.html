@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <!--
+    This page is loaded by keycloak-js inside a hidden iframe as part of the
+    `check-sso` flow. Keycloak redirects the iframe here when the user's SSO
+    session is either valid or absent; we then postMessage the current URL
+    (which contains the token fragment, if any) back to the parent SPA.
+
+    The script MUST live in an external .js file: the SPA's CSP is
+    `script-src 'self'` (no 'unsafe-inline'), so an inline <script> tag
+    here would be silently blocked and the SPA would hang on "Checking..."
+    forever.
+  -->
+  <script src="silent-check-sso.js"></script>
+</head>
+<body></body>
+</html>

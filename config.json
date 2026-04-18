@@ -1,0 +1,50 @@
+{
+  "server": {
+    "port": 8080,
+    "host": "0.0.0.0",
+    "read_timeout_sec": 30,
+    "write_timeout_sec": 30,
+    "shutdown_timeout_sec": 10,
+    "graceful_timeout_sec": 5
+  },
+  "database": {
+    "host": "localhost",
+    "port": 5432,
+    "name": "sshkeystore",
+    "user": "app",
+    "password": "",
+    "sslmode": "disable",
+    "max_open_conns": 25,
+    "max_idle_conns": 10,
+    "conn_max_lifetime_sec": 3600,
+    "migrate_url": "",
+    "migrate_path": "migrations"
+  },
+  "keycloak": {
+    "url": "http://localhost:8080",
+    "realm": "ssh-key-store",
+    "client_id": "ssh-key-store",
+    "admin_role": "ssh-admin",
+    "jwks_url": "",
+    "issuer": ""
+  },
+  "logging": {
+    "level": "info",
+    "format": "json",
+    "output": "stdout",
+    "file_path": "",
+    "time_format": "2006-01-02T15:04:05Z07:00"
+  },
+  "export": {
+    "allow_unauthenticated": true,
+    "rate_limit_rps": 10,
+    "max_keys_per_user": 5
+  },
+  "security": {
+    "cors_allowed_origins": ["http://localhost:4200", "http://localhost:8081"],
+    "rate_limit_rps": 20,
+    "rate_limit_burst": 40,
+    "max_request_body_bytes": 1048576,
+    "debug_errors": false
+  }
+}
